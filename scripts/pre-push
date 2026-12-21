@@ -1,0 +1,12 @@
+#!/bin/sh
+# Installed by scripts/install-hooks. Refuses a push whose commits or files hit the denylist.
+# (A global core.hooksPath hook delegates to this one.)
+ROOT=$(git rev-parse --show-toplevel) || exit 1
+PY=$(command -v python3 || command -v python || echo "py -3")
+$PY "$ROOT/scripts/leak-check.py" || { echo "pre-push: refused by leak-check" >&2; exit 1; }
+while read -r lref lsha rref rsha; do
+  case "$lsha" in *[!0]*) ;; *) continue ;; esac
+  case "$rsha" in *[!0]*) range="$rsha..$lsha" ;; *) range="$lsha --not --remotes=$1" ;; esac
+  $PY "$ROOT/scripts/leak-check.py" --diff "$range" || { echo "pre-push: refused by leak-check (commits)" >&2; exit 1; }
+done
+exit 0

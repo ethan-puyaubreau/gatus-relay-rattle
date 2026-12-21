@@ -1,0 +1,2 @@
+#!/bin/sh
+cp "$(dirname "$0")/pre-push" "$(git rev-parse --git-dir)/hooks/pre-push" && chmod +x "$(git rev-parse --git-dir)/hooks/pre-push" && echo "pre-push hook installed"

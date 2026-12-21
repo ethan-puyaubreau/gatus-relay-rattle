@@ -71,8 +71,12 @@ Environment: `RELAY_TOKEN`, `RELAY_CHAT_ID`, `RELAY_TELEGRAM_URL` (required), `R
   on a written specification that the author had validated.
 - How it is checked: unit tests and end-to-end scenarios against a fake Telegram (`tests/`), run in CI with a stock
   Rust toolchain; the same scenarios against the binary built with Rattle; and the fact that it runs for real.
-- **No proofs yet.** The binary is built with `--unproved`, for which Rattle makes no guarantee, not even memory
-  safety. Proving the grouping core is the next step; see [SPEC.md](SPEC.md) section 12.
+- **Only the incident register is proved, and the released binary has no verdict.** [`ledger/`](ledger) is a
+  Rattle crate with contracts, and its proofs check: opening an incident opens it, a repeated alert never changes
+  its message, a recovery with nothing open changes nothing, no function touches another endpoint's incident, and
+  each incident gets one root. The code that calls it, and the HTTP, Telegram, configuration and state file code,
+  are covered by tests only. The binary is linked with `--unproved`, for which Rattle makes no guarantee.
+  [SPEC.md](SPEC.md#12-proof-obligations-core-only) lists each claim. Run `scripts/prove.sh` to check them.
 
 ## Building
 

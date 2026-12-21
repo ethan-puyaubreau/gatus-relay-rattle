@@ -3,7 +3,7 @@
 Name: the tool is **gatus-relay**; the repository is **`gatus-relay-rattle`** under the `ethan-puyaubreau`
 account. The `-rattle` suffix keeps the door open to a sibling implementation in another language in its own
 repository, and signals that Rattle is an experimental language: the point is also to see what building a
-real, useful tool in it looks like. Status: **implemented, except the proofs (section 12).**
+real, useful tool in it looks like. Status: **implemented, and partly proved (section 12).**
 Section 15 lists what was settled along the way.
 
 ## 1. Purpose
@@ -290,19 +290,27 @@ The repo is public under the `ethan-puyaubreau` account, licence Apache-2.0, REA
 
 ## 12. Proof obligations (core only)
 
-**Status: none of these is proved yet.** They are covered by tests only.
+**Status: P1 to P4 are proved of the incident register, `ledger/`. P5 and P6 are covered by tests only.**
+
+The register's map is private, so the rest of the relay can change an incident only through its functions, whose
+contracts are proved for every key type with a total order. What is **not** proved is the code in `src/core.rs`
+that calls them: that it calls `open` when an alert arrives, builds the ancestor table from `relay.conf`
+correctly, or renders the right text. `scripts/prove.sh` checks the proofs.
 
 Rattle cannot prove liveness, so these are safety properties. Delivery liveness is argued by the
 reconciliation loop (section 6) and covered by tests.
 
-| id | property |
-|----|----------|
-| P1 | After `step` on `TRIGGERED k`, `k` is in the open set. |
-| P2 | `RESOLVED k` with `k` not open returns the state unchanged. |
-| P3 | Every open incident belongs to exactly one root message; roots have no open ancestor. |
-| P4 | A duplicate `TRIGGERED k` never creates a second root message. |
-| P5 *(stretch)* | The dependency checker returns `Ok` only for acyclic graphs. |
-| P6 *(stretch)* | `parse(serialize(s)) = s` for the state file. |
+| id | property | what is proved |
+|----|----------|----------------|
+| P1 | After `step` on `TRIGGERED k`, `k` is in the open set. | `open` leaves `k` open. `activate`, `attach` and `close` never change whether it is, and `refresh` keeps its phase. Only `resolve` and `hand_over` (to a flapping message) close it. |
+| P2 | `RESOLVED k` with `k` not open returns the state unchanged. | `resolve` then gives nothing back and leaves the register as it was. |
+| P3 | Every open incident belongs to exactly one root message; roots have no open ancestor. | `is_root` holds exactly if no ancestor is open. `root_of` gives a root among the ancestors, or the incident itself if there is none. `attach` lists it under the given message. |
+| P4 | A duplicate `TRIGGERED k` never creates a second root message. | `refresh` keeps the incident's phase, date and messages, and hands the details back only if `k` was not open. |
+| P5 *(stretch)* | The dependency checker returns `Ok` only for acyclic graphs. | Tests only. |
+| P6 *(stretch)* | `parse(serialize(s)) = s` for the state file. | Tests only. |
+
+Every function also leaves all other keys' incidents alone. Eight deliberate bugs in `ledger/src/lib.rt` were tried
+by hand, and each made a proof fail.
 
 Out of scope for proofs: HTTP parsing, sockets, Telegram JSON, file I/O (memory safety only, which
 Rattle gives by default). Docs state this plainly.

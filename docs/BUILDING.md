@@ -22,6 +22,21 @@ RELAY_BIN=dist/gatus-relay-linux-x86_64 python3 tests/e2e.py   # same scenarios,
 
 v0.1.0 was built from Rattle commit `3237c14` with the bootstrap's *first* compiler, which is ready after about
 three hours: pass `build/stage1/bootstrap` as the script's second argument. Two separate builds gave the same
-bytes. No proof is checked (`--unproved`).
+bytes, and so did the finished compiler. No proof is checked (`--unproved`).
+
+## Checking the proofs
+
+`ledger/` is the part with proofs. This needs [Bazelisk](https://github.com/bazelbuild/bazelisk) as `bazel`, and
+copies `ledger/` into the Rattle checkout:
+
+```sh
+scripts/prove.sh /path/to/rattle/rattle        # fails unless every proof checks
+scripts/prove.sh /path/to/rattle/rattle dev    # rechecks what changed, in seconds, with no verdict
+```
+
+The first run also checks Rattle's own logic and standard library, which took about 12 minutes and 12 GB of memory
+on 16 threads. The result is about the source of `ledger/`: the released binary is still linked with `--unproved`.
+
+Cargo builds the same `ledger/src/lib.rt`, after `ledger/build.rs` takes out its contracts.
 
 Publish `dist/*` as the assets of a GitHub release; the `image` workflow wraps the binary in a `scratch` image.

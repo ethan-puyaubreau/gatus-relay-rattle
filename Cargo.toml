@@ -1,0 +1,11 @@
+# Cargo is only the development loop (fast unit tests with a stock Rust toolchain).
+# Release builds are made with Rattle; see README.md.
+[package]
+name = "gatus-relay"
+version = "0.1.0"
+edition = "2024"
+license = "Apache-2.0"
+
+[[bin]]
+name = "gatus-relay"
+path = "src/main.rs"

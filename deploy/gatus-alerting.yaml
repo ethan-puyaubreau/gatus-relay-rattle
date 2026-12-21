@@ -1,0 +1,32 @@
+# Gatus side. Add to your Gatus config, set RELAY_TOKEN in Gatus' environment, and join gatus-net.
+alerting:
+  custom:
+    url: "http://relay:8080/v1/event"
+    method: "POST"
+    headers:
+      Authorization: "Bearer ${RELAY_TOKEN}"
+    body: |
+      [ALERT_TRIGGERED_OR_RESOLVED]
+      [ENDPOINT_GROUP]
+      [ENDPOINT_NAME]
+      [ENDPOINT_URL]
+      [RESULT_ERRORS]
+    default-alert:
+      failure-threshold: 3
+      success-threshold: 2
+      send-on-resolved: true
+
+endpoints:
+  # each monitored endpoint:   alerts: [ { type: custom } ]
+  # safety net: the relay watches itself, and keeps a DIRECT telegram alert so you hear about it
+  # if the relay or its Caddy proxy dies.
+  - name: relay
+    group: Core
+    url: "http://relay:8080/healthz"
+    interval: 60s
+    conditions: ["[STATUS] == 200"]
+    alerts:
+      - type: telegram
+        failure-threshold: 3
+        success-threshold: 2
+        send-on-resolved: true

@@ -1,0 +1,42 @@
+# gatus-relay + the Caddy TLS proxy. Gatus must join the `gatus-net` network created here:
+#   networks: { gatus-net: { external: true } }
+# Copy .env.example to .env and relay.conf (see ../examples/relay.conf) next to this file.
+services:
+  relay:
+    image: ghcr.io/ethan-puyaubreau/gatus-relay-rattle:${RELAY_VERSION:-latest}
+    restart: unless-stopped
+    init: true          # so that `docker stop` ends it at once; the state is already on disk
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    environment:
+      RELAY_TOKEN: ${RELAY_TOKEN:?set RELAY_TOKEN in .env}
+      RELAY_CHAT_ID: ${RELAY_CHAT_ID:?set RELAY_CHAT_ID in .env}
+      RELAY_TELEGRAM_URL: http://caddy:8081
+    volumes:
+      - relay-state:/data
+      - ./relay.conf:/etc/relay/relay.conf:ro
+    networks: [gatus-net]
+
+  caddy:
+    image: caddy:2-alpine
+    restart: unless-stopped
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    environment:
+      TELEGRAM_BOT_TOKEN: ${TELEGRAM_BOT_TOKEN:?set TELEGRAM_BOT_TOKEN in .env}
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy-data:/data
+      - caddy-config:/config
+    networks: [gatus-net]
+
+volumes:
+  relay-state:
+  caddy-data:
+  caddy-config:
+
+networks:
+  gatus-net:
+    name: gatus-net

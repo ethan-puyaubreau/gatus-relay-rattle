@@ -1,0 +1,27 @@
+name: image
+# The binary is built locally with Rattle (the toolchain bootstrap needs hours and 32 GiB) and attached
+# to the GitHub release as gatus-relay-linux-x86_64 plus its .sha256. This job only wraps it in an image.
+on:
+  release:
+    types: [published]
+permissions:
+  contents: read
+  packages: write
+jobs:
+  image:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: fetch and verify the release binary
+        env: { GH_TOKEN: "${{ github.token }}" }
+        run: |
+          gh release download "${{ github.event.release.tag_name }}" -p 'gatus-relay-linux-x86_64*'
+          sha256sum -c gatus-relay-linux-x86_64.sha256
+          install -m 0755 gatus-relay-linux-x86_64 gatus-relay
+      - name: build and push
+        run: |
+          repo=ghcr.io/$(echo "${{ github.repository }}" | tr 'A-Z' 'a-z')
+          ver="${{ github.event.release.tag_name }}"; ver="${ver#v}"
+          echo "${{ github.token }}" | docker login ghcr.io -u "${{ github.actor }}" --password-stdin
+          docker build -t "$repo:$ver" -t "$repo:latest" .
+          docker push "$repo:$ver"; docker push "$repo:latest"

@@ -1,0 +1,16 @@
+name: ci
+on: [push, pull_request]
+jobs:
+  checks:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with: { fetch-depth: 0 }
+      - name: leak-check
+        run: python3 scripts/leak-check.py
+      - name: unit tests (stock Rust, development loop)
+        run: cargo test --locked
+      - name: end-to-end scenarios
+        run: |
+          cargo build
+          RELAY_BIN=target/debug/gatus-relay python3 tests/e2e.py

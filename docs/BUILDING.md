@@ -20,4 +20,8 @@ scripts/build-rattle.sh /path/to/rattle/rattle     # writes dist/gatus-relay-lin
 RELAY_BIN=dist/gatus-relay-linux-x86_64 python3 tests/e2e.py   # same scenarios, on the Rattle binary
 ```
 
+v0.1.0 was built from Rattle commit `3237c14` with the bootstrap's *first* compiler, which is ready after about
+three hours: pass `build/stage1/bootstrap` as the script's second argument. Two separate builds gave the same
+bytes. No proof is checked (`--unproved`).
+
 Publish `dist/*` as the assets of a GitHub release; the `image` workflow wraps the binary in a `scratch` image.

@@ -46,7 +46,7 @@ def hits(text, deny):
 
 
 def git(*a):
-    return subprocess.run(["git", "-C", ROOT, *a], capture_output=True, text=True, check=True).stdout
+    return subprocess.run(["git", "-C", ROOT, *a], capture_output=True, encoding="utf-8", errors="replace", check=True).stdout
 
 
 def main():

@@ -22,6 +22,14 @@ for crate in core os access heap global alloc std; do
   interfaces+=(--interface "$work/$crate.interface" --codegen-interface "$work/$crate.codegen-interface")
   objects+=("$work/$crate.object")
 done
+# The proved register, which the relay's other code links against.
+ledger=(--library-crates core,os,access,heap,global,alloc,std --crate-name ledger "${interfaces[@]}")
+for step in interface codegen-interface; do
+  "$compiler" "$step" "${ledger[@]}" --output "$work/ledger.$step" "$here/ledger/src/lib.rt"
+done
+"$compiler" object "${ledger[@]}" --output "$work/ledger.object" --baseline "$here/ledger/src/lib.rt"
+interfaces+=(--interface "$work/ledger.interface" --codegen-interface "$work/ledger.codegen-interface")
+objects+=("$work/ledger.object")
 "$compiler" object "${common[@]}" --output "$work/relay.object" "${interfaces[@]}" --baseline "$here/src/main.rs"
 "$compiler" link "${common[@]}" --output "$work/relay.link" --unproved "$work/relay.object" "${objects[@]}"
 

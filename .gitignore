@@ -1,0 +1,7 @@
+target/
+dist/
+deploy/.env
+deploy/relay.conf
+local/
+*.env
+!.env.example

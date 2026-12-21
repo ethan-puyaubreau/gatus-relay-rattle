@@ -1,6 +1,7 @@
 // State file: line-oriented text, tab-separated, versioned, replaced atomically.
 
-use crate::core::{Flap, IncState, Incident, Kind, Msg, Ping, State};
+use crate::core::{Detail, Flap, Incident, Kind, Msg, Ping, State};
+use ledger::Phase;
 use std::fs;
 use std::io::Write;
 
@@ -37,11 +38,11 @@ fn unesc(s: &str) -> String {
     o
 }
 
-fn st(s: IncState) -> &'static str {
+fn st(s: Phase) -> &'static str {
     match s {
-        IncState::Pending => "pending",
-        IncState::Active => "active",
-        IncState::Resolved => "resolved",
+        Phase::Pending => "pending",
+        Phase::Active => "active",
+        Phase::Resolved => "resolved",
     }
 }
 
@@ -65,14 +66,14 @@ pub fn serialize(s: &State) -> String {
     for i in s.incidents.values() {
         o.push_str(&format!(
             "inc\t{}\t{}\t{}\t{}\t{}\t{}\t{}\t{}\n",
-            esc(&i.key),
-            st(i.state),
+            esc(&i.detail.key),
+            st(i.phase),
             i.opened_at,
             i.resolved_at,
             i.msg,
             i.own_msg,
-            esc(&i.url),
-            esc(&i.errors)
+            esc(&i.detail.url),
+            esc(&i.detail.errors)
         ));
     }
     for f in s.flaps.values() {
@@ -127,23 +128,21 @@ pub fn parse(text: &str) -> Result<State, String> {
             }
             ("inc", 9) => {
                 let key = unesc(f[1]);
-                let state = match f[2] {
-                    "pending" => IncState::Pending,
-                    "active" => IncState::Active,
-                    "resolved" => IncState::Resolved,
+                let phase = match f[2] {
+                    "pending" => Phase::Pending,
+                    "active" => Phase::Active,
+                    "resolved" => Phase::Resolved,
                     x => return Err(format!("bad incident state '{}'", x)),
                 };
-                s.incidents.insert(
+                s.incidents.restore(
                     key.clone(),
                     Incident {
-                        key,
-                        state,
+                        detail: Detail { key, url: unesc(f[7]), errors: unesc(f[8]) },
+                        phase,
                         opened_at: num(f[3])?,
                         resolved_at: num(f[4])?,
                         msg: num(f[5])?,
                         own_msg: num(f[6])?,
-                        url: unesc(f[7]),
-                        errors: unesc(f[8]),
                     },
                 );
             }
@@ -228,13 +227,11 @@ mod tests {
                 frozen: "x\ty\nz\\".into(),
             },
         );
-        s.incidents.insert(
+        s.incidents.restore(
             "A/b c".into(),
             Incident {
-                key: "A/b c".into(),
-                url: "http://u".into(),
-                errors: "e\n2".into(),
-                state: IncState::Active,
+                detail: Detail { key: "A/b c".into(), url: "http://u".into(), errors: "e\n2".into() },
+                phase: Phase::Active,
                 opened_at: 5,
                 resolved_at: 0,
                 msg: 3,
@@ -247,7 +244,8 @@ mod tests {
         );
         s.pings.push(Ping { id: 4, msg: 3, text: "t\tu".into() });
         let back = parse(&serialize(&s)).unwrap();
-        assert_eq!(back, s);
+        assert!(back.incidents == s.incidents && back.next_id == s.next_id);
+        assert_eq!((back.msgs, back.flaps, back.pings), (s.msgs, s.flaps, s.pings));
     }
 
     #[test]

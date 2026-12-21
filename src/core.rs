@@ -2,7 +2,8 @@
 // No I/O and no clock: every function takes `now` (unix seconds) explicitly.
 
 use crate::conf::Config;
-use std::collections::{BTreeMap, BTreeSet};
+use ledger::{Book, Phase};
+use std::collections::BTreeMap;
 
 /// One Gatus alert, already parsed and sanitized.
 pub struct Event {
@@ -19,26 +20,15 @@ impl Event {
     }
 }
 
-#[derive(Clone, Copy, PartialEq, Eq, Debug)]
-pub enum IncState {
-    Pending,
-    Active,
-    Resolved,
-}
-
+/// What an incident says of its endpoint. Its dates, phase and messages are in the proved register.
 #[derive(Clone, Debug, PartialEq)]
-pub struct Incident {
+pub struct Detail {
     pub key: String,
     pub url: String,
     pub errors: String,
-    pub state: IncState,
-    pub opened_at: u64,
-    pub resolved_at: u64,
-    /// The message that lists this incident (0 = none yet).
-    pub msg: u64,
-    /// The message created when this incident was a root (0 = none).
-    pub own_msg: u64,
 }
+
+pub type Incident = ledger::Incident<Detail>;
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub enum Kind {
@@ -80,9 +70,8 @@ pub struct Ping {
     pub text: String,
 }
 
-#[derive(Clone, Debug, PartialEq)]
 pub struct State {
-    pub incidents: BTreeMap<String, Incident>,
+    pub incidents: Book<String, Detail>,
     pub msgs: BTreeMap<u64, Msg>,
     pub flaps: BTreeMap<String, Flap>,
     pub pings: Vec<Ping>,
@@ -138,7 +127,7 @@ pub fn dur(secs: u64) -> String {
 impl State {
     pub fn new() -> State {
         State {
-            incidents: BTreeMap::new(),
+            incidents: Book::new(),
             msgs: BTreeMap::new(),
             flaps: BTreeMap::new(),
             pings: Vec::new(),
@@ -167,14 +156,9 @@ impl State {
     }
 
     fn trigger(&mut self, key: &str, ev: &Event, now: u64, cfg: &Config) {
-        if let Some(inc) = self.incidents.get_mut(key) {
-            if inc.state != IncState::Resolved {
-                // Duplicate TRIGGERED: refresh the details, never a second message.
-                inc.errors = ev.errors.clone();
-                inc.url = ev.url.clone();
-                return;
-            }
-        }
+        let detail = Detail { key: key.to_string(), url: ev.url.clone(), errors: ev.errors.clone() };
+        // Duplicate TRIGGERED: refresh the details, never a second message.
+        let Some(detail) = self.incidents.refresh(&key.to_string(), detail) else { return };
         // A new episode for this key. Count it for flap detection first.
         let window = cfg.settings.flap_window;
         let mut flapping_now = false;
@@ -222,22 +206,10 @@ impl State {
             if let Some(f) = self.flaps.get_mut(key) {
                 f.msg = id;
             }
-            self.incidents.remove(key);
+            self.incidents.hand_over(&key.to_string());
             return;
         }
-        self.incidents.insert(
-            key.to_string(),
-            Incident {
-                key: key.to_string(),
-                url: ev.url.clone(),
-                errors: ev.errors.clone(),
-                state: IncState::Pending,
-                opened_at: now,
-                resolved_at: 0,
-                msg: 0,
-                own_msg: 0,
-            },
-        );
+        self.incidents.open(key.to_string(), detail, now);
     }
 
     fn resolve(&mut self, key: &str, now: u64) {
@@ -248,24 +220,9 @@ impl State {
                 return;
             }
         }
-        let state = match self.incidents.get(key) {
-            None => return, // nothing open: idempotent no-op
-            Some(i) => i.state,
-        };
-        match state {
-            IncState::Resolved => {}
-            IncState::Pending => {
-                // Recovered within `hold`: it never alerted, so it leaves no trace.
-                if let Some(inc) = self.incidents.remove(key) {
-                    self.drop_unsent(inc.own_msg);
-                }
-            }
-            IncState::Active => {
-                if let Some(inc) = self.incidents.get_mut(key) {
-                    inc.state = IncState::Resolved;
-                    inc.resolved_at = now;
-                }
-            }
+        // Recovered within `hold`: it never alerted, so it leaves no trace.
+        if let Some(inc) = self.incidents.resolve(&key.to_string(), now) {
+            self.drop_unsent(inc.own_msg);
         }
     }
 
@@ -296,12 +253,12 @@ impl State {
         let active = self
             .incidents
             .values()
-            .filter(|i| i.state == IncState::Active)
+            .filter(|i| i.phase == Phase::Active)
             .count();
         let resolved = self
             .incidents
             .values()
-            .filter(|i| i.state == IncState::Resolved)
+            .filter(|i| i.phase == Phase::Resolved)
             .count();
         let frozen = self.msgs.values().filter(|m| !m.frozen.is_empty()).count();
         (active, resolved, frozen, self.msgs.len() + self.pings.len(), self.next_id)
@@ -309,10 +266,14 @@ impl State {
 
     /// Everything that follows from the passing of time or from a state change.
     fn settle(&mut self, now: u64, cfg: &Config) {
-        for inc in self.incidents.values_mut() {
-            if inc.state == IncState::Pending && now >= inc.opened_at + cfg.settings.hold {
-                inc.state = IncState::Active;
-            }
+        let due: Vec<String> = self
+            .incidents
+            .values()
+            .filter(|i| i.phase == Phase::Pending && now >= i.opened_at.saturating_add(cfg.settings.hold))
+            .map(|i| i.detail.key.clone())
+            .collect();
+        for key in &due {
+            self.incidents.activate(key);
         }
         self.reroot(now, cfg);
         self.finalize(now, cfg);
@@ -325,58 +286,45 @@ impl State {
         let mut open: Vec<(u64, String)> = self
             .incidents
             .values()
-            .filter(|i| i.state != IncState::Resolved)
-            .map(|i| (i.opened_at, i.key.clone()))
+            .filter(|i| i.phase != Phase::Resolved)
+            .map(|i| (i.opened_at, i.detail.key.clone()))
             .collect();
         open.sort();
-        let open_set: BTreeSet<String> = open.iter().map(|(_, k)| k.clone()).collect();
-
-        let mut anc: BTreeMap<String, BTreeSet<String>> = BTreeMap::new();
-        for (_, k) in &open {
-            let a: BTreeSet<String> = cfg
-                .deps
-                .ancestors(k)
-                .into_iter()
-                .filter(|x| open_set.contains(x))
-                .collect();
-            anc.insert(k.clone(), a);
-        }
-        let roots: Vec<(u64, String)> = open
+        // under[i][j]: the open incident j is an ancestor of the open incident i.
+        let under: Vec<Vec<bool>> = open
             .iter()
-            .filter(|(_, k)| anc[k].is_empty())
-            .cloned()
+            .map(|(_, k)| {
+                let above = cfg.deps.ancestors(k);
+                open.iter().map(|(_, other)| above.contains(other)).collect()
+            })
             .collect();
+        let roots: Vec<bool> = under.iter().map(|row| ledger::is_root(row)).collect();
+        // The earliest-opened root among its ancestors, or itself.
+        let root_of: Vec<usize> =
+            under.iter().enumerate().map(|(i, row)| ledger::root_of(row, &roots, i)).collect();
 
         // 1. every root owns a live message
-        for (_, r) in &roots {
-            let own = self.incidents[r].own_msg;
+        for (i, (_, r)) in open.iter().enumerate() {
+            if root_of[i] != i {
+                continue;
+            }
+            let own = self.own_msg(r);
             let usable = match self.msgs.get(&own) {
                 Some(m) => m.frozen.is_empty(),
                 None => false,
             };
             let id = if usable { own } else { self.new_incident_msg(r, now) };
-            if let Some(inc) = self.incidents.get_mut(r) {
-                inc.own_msg = id;
-                inc.msg = id;
-            }
+            self.incidents.attach(r, id, id);
         }
-        // 2. every other open incident joins the earliest-opened root among its ancestors
-        for (_, k) in &open {
-            let a = &anc[k];
-            if a.is_empty() {
+        // 2. every other open incident joins its root's message
+        for (i, (_, k)) in open.iter().enumerate() {
+            if root_of[i] == i {
                 continue;
             }
-            let target = roots.iter().find(|(_, r)| a.contains(r)).map(|(_, r)| r.clone());
-            let target = match target {
-                Some(t) => t,
-                None => continue,
-            };
-            let msg = self.incidents[&target].own_msg;
-            let old_own = self.incidents[k].own_msg;
-            if let Some(inc) = self.incidents.get_mut(k) {
-                inc.msg = msg;
-                inc.own_msg = 0;
-            }
+            let target = &open[root_of[i]].1;
+            let msg = self.own_msg(target);
+            let old_own = self.own_msg(k);
+            self.incidents.attach(k, msg, 0);
             // A former root: its message is replaced by a pointer to the new root.
             if old_own != 0 {
                 let sent = match self.msgs.get(&old_own) {
@@ -388,7 +336,7 @@ impl State {
                         m.frozen = format!(
                             "\u{21b3} <b>{}</b> is now tracked under <b>{}</b>",
                             html(k),
-                            html(&target)
+                            html(target)
                         );
                         m.closed_at = now;
                     }
@@ -396,6 +344,13 @@ impl State {
                     self.msgs.remove(&old_own);
                 }
             }
+        }
+    }
+
+    fn own_msg(&self, key: &String) -> u64 {
+        match self.incidents.get(key) {
+            Some(i) => i.own_msg,
+            None => 0,
         }
     }
 
@@ -433,7 +388,7 @@ impl State {
                 .filter(|i| i.msg == id)
                 .cloned()
                 .collect();
-            if members.iter().any(|i| i.state != IncState::Resolved) {
+            if members.iter().any(|i| i.phase != Phase::Resolved) {
                 continue;
             }
             let root = self.msgs[&id].root.clone();
@@ -451,7 +406,7 @@ impl State {
             }
             let start = members
                 .iter()
-                .find(|i| i.key == root)
+                .find(|i| i.detail.key == root)
                 .map(|i| i.opened_at)
                 .unwrap_or(now);
             let end = members.iter().map(|i| i.resolved_at).max().unwrap_or(now);
@@ -470,7 +425,7 @@ impl State {
                 m.closed_at = now;
             }
             for i in &members {
-                self.incidents.remove(&i.key);
+                self.incidents.close(&i.detail.key);
             }
             if cfg.settings.resolve_ping {
                 let pid = self.fresh_id();
@@ -558,21 +513,21 @@ impl State {
             }
             Kind::Incident => {
                 let root = self.incidents.get(&m.root)?;
-                if root.state == IncState::Pending {
+                if root.phase == Phase::Pending {
                     return None;
                 }
                 let mut head = format!(
                     "\u{1f534} <b>DOWN</b> \u{b7} {}\nsince {} UTC",
-                    html(&root.key),
+                    html(&root.detail.key),
                     clock(root.opened_at)
                 );
-                if !root.errors.is_empty() {
-                    head.push_str(&format!("\n<code>{}</code>", html(&root.errors)));
+                if !root.detail.errors.is_empty() {
+                    head.push_str(&format!("\n<code>{}</code>", html(&root.detail.errors)));
                 }
                 let members: Vec<&Incident> = self
                     .incidents
                     .values()
-                    .filter(|i| i.msg == m.id && i.key != root.key && i.state != IncState::Pending)
+                    .filter(|i| i.msg == m.id && i.detail.key != root.detail.key && i.phase != Phase::Pending)
                     .collect();
                 if members.is_empty() {
                     return Some(head);
@@ -582,8 +537,8 @@ impl State {
                 for i in &members {
                     let line = format!(
                         "\n\u{2022} {}{}",
-                        html(&i.key),
-                        if i.state == IncState::Resolved { " \u{2705}" } else { "" }
+                        html(&i.detail.key),
+                        if i.phase == Phase::Resolved { " \u{2705}" } else { "" }
                     );
                     if head.len() + line.len() > 3800 {
                         break;

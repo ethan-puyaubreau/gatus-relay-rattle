@@ -1,0 +1,253 @@
+from RattleGenerated.Prelude use ThisTarget
+mod proofs {𝓁} ⦃this_target : ThisTarget⦄ where
+mod Facts
+pub from Rattle.core.specs.Lemmas.Auto use auto as default_tactic
+from Facts use elsewhere, here, lent_elsewhere, lent_here, lent_unchanged
+from Rattle.core.specs.Lemmas.Unsafe.Elements use at_bound
+use Rattle.ledger.crate.needs {𝓁} as needs
+from Rattle.ledger.specs use Candidate
+from Rattle.ledger.types use Incident, Pending
+from Rattle.std.contracts use
+    collections-btree_map-BTreeMap-kept_invariants-Hidden,
+    collections-btree_map-BTreeMap-read-Hidden
+from Rattle.std.specs.Collections.BTree use Lends
+from native.List use get_elem?, length
+from std.List use List, [], ◌∷◌
+from std.Logic use inl, inr
+from std.Option use none, some
+from std.Path use ap, refl, subst, ◌≡◌
+
+-- ---- One change of the map
+
+pub impl-Book-K-D-open-returns-clause-opens :
+    ⦃reads : collections-btree_map-BTreeMap-read-Hidden {𝓁}⦄
+    ⦃keeps : collections-btree_map-BTreeMap-kept_invariants-Hidden {𝓁}⦄
+    → needs.impl-Book-K-D-open-returns-clause-opens-goal
+impl-Book-K-D-open-returns-clause-opens g it =
+    let fresh : Incident g.D.Value = record { detail = it.args.detail; phase = Pending; opened_at = it.args.now; resolved_at = 0; msg = 0; own_msg = 0 } in
+    let found = here g.K-Ord.total it.args.key (some (it.args.key, fresh)) (some fresh) it.args.self.old.map it.borrow-insert.new (λ _. refl) it.insert.ensures.value.1 in
+    grind only (it.end-self, found)
+
+pub impl-Book-K-D-open-returns-clause-others :
+    ⦃reads : collections-btree_map-BTreeMap-read-Hidden {𝓁}⦄
+    ⦃keeps : collections-btree_map-BTreeMap-kept_invariants-Hidden {𝓁}⦄
+    → needs.impl-Book-K-D-open-returns-clause-others-goal
+impl-Book-K-D-open-returns-clause-others g it other differs =
+    let fresh : Incident g.D.Value = record { detail = it.args.detail; phase = Pending; opened_at = it.args.now; resolved_at = 0; msg = 0; own_msg = 0 } in
+    let found = elsewhere g.K-Ord.total it.args.key (some (it.args.key, fresh)) (some fresh) it.args.self.old.map it.borrow-insert.new (λ _. refl) it.insert.ensures.value.1 other differs in
+    grind only (it.end-self, found)
+
+pub impl-Book-K-D-restore-returns-clause-holds :
+    ⦃reads : collections-btree_map-BTreeMap-read-Hidden {𝓁}⦄
+    ⦃keeps : collections-btree_map-BTreeMap-kept_invariants-Hidden {𝓁}⦄
+    → needs.impl-Book-K-D-restore-returns-clause-holds-goal
+impl-Book-K-D-restore-returns-clause-holds g it =
+    let fresh = it.args.incident in
+    let found = here g.K-Ord.total it.args.key (some (it.args.key, fresh)) (some fresh) it.args.self.old.map it.borrow-insert.new (λ _. refl) it.insert.ensures.value.1 in
+    grind only (it.end-self, found)
+
+pub impl-Book-K-D-restore-returns-clause-others :
+    ⦃reads : collections-btree_map-BTreeMap-read-Hidden {𝓁}⦄
+    ⦃keeps : collections-btree_map-BTreeMap-kept_invariants-Hidden {𝓁}⦄
+    → needs.impl-Book-K-D-restore-returns-clause-others-goal
+impl-Book-K-D-restore-returns-clause-others g it other differs =
+    let fresh = it.args.incident in
+    let found = elsewhere g.K-Ord.total it.args.key (some (it.args.key, fresh)) (some fresh) it.args.self.old.map it.borrow-insert.new (λ _. refl) it.insert.ensures.value.1 other differs in
+    grind only (it.end-self, found)
+
+pub impl-Book-K-D-hand_over-returns-clause-others :
+    ⦃reads : collections-btree_map-BTreeMap-read-Hidden {𝓁}⦄
+    ⦃keeps : collections-btree_map-BTreeMap-kept_invariants-Hidden {𝓁}⦄
+    → needs.impl-Book-K-D-hand_over-returns-clause-others-goal
+impl-Book-K-D-hand_over-returns-clause-others g it other differs =
+    let found = elsewhere g.K-Ord.total it.args.key.now none none it.args.self.old.map it.borrow-remove.new (λ _. refl) it.remove.ensures.removes.1 other differs in
+    grind only (it.end-self, found)
+
+pub impl-Book-K-D-close-returns-clause-others :
+    ⦃reads : collections-btree_map-BTreeMap-read-Hidden {𝓁}⦄
+    ⦃keeps : collections-btree_map-BTreeMap-kept_invariants-Hidden {𝓁}⦄
+    → needs.impl-Book-K-D-close-returns-clause-others-goal
+impl-Book-K-D-close-returns-clause-others g it other differs =
+    let found = elsewhere g.K-Ord.total it.args.key.now none none it.args.self.old.map it.borrow-remove.new (λ _. refl) it.remove.ensures.removes.1 other differs in
+    grind only (it.end-self, found)
+
+-- ---- Changes through a loan of the incident
+
+pub impl-Book-K-D-refresh-returns-then-eq-clause-others :
+    ⦃reads : collections-btree_map-BTreeMap-read-Hidden {𝓁}⦄
+    ⦃keeps : collections-btree_map-BTreeMap-kept_invariants-Hidden {𝓁}⦄
+    → needs.impl-Book-K-D-refresh-returns-then-eq-clause-others-goal
+impl-Book-K-D-refresh-returns-then-eq-clause-others g it other differs =
+    let found = lent_elsewhere g.K-Ord.total it.args.key.now it.args.self.old.map it.borrow-get_mut.new it.get_mut.result it.get_mut.ensures.value other differs in
+    grind only (it.end-self, found)
+
+pub impl-Book-K-D-refresh-returns-clause-others :
+    ⦃reads : collections-btree_map-BTreeMap-read-Hidden {𝓁}⦄
+    ⦃keeps : collections-btree_map-BTreeMap-kept_invariants-Hidden {𝓁}⦄
+    → needs.impl-Book-K-D-refresh-returns-clause-others-goal
+impl-Book-K-D-refresh-returns-clause-others g it other differs =
+    let found = lent_elsewhere g.K-Ord.total it.args.key.now it.args.self.old.map it.borrow-get_mut.new it.get_mut.result it.get_mut.ensures.value other differs in
+    grind only (it.end-self, found)
+
+pub impl-Book-K-D-activate-returns-clause-others :
+    ⦃reads : collections-btree_map-BTreeMap-read-Hidden {𝓁}⦄
+    ⦃keeps : collections-btree_map-BTreeMap-kept_invariants-Hidden {𝓁}⦄
+    → needs.impl-Book-K-D-activate-returns-clause-others-goal
+impl-Book-K-D-activate-returns-clause-others g it other differs =
+    let found = lent_elsewhere g.K-Ord.total it.args.key.now it.args.self.old.map it.borrow-get_mut.new it.get_mut.result it.get_mut.ensures.value other differs in
+    grind only (it.end-self, found)
+
+pub impl-Book-K-D-attach-returns-clause-others :
+    ⦃reads : collections-btree_map-BTreeMap-read-Hidden {𝓁}⦄
+    ⦃keeps : collections-btree_map-BTreeMap-kept_invariants-Hidden {𝓁}⦄
+    → needs.impl-Book-K-D-attach-returns-clause-others-goal
+impl-Book-K-D-attach-returns-clause-others g it other differs =
+    let found = lent_elsewhere g.K-Ord.total it.args.key.now it.args.self.old.map it.borrow-get_mut.new it.get_mut.result it.get_mut.ensures.value other differs in
+    grind only (it.end-self, found)
+
+pub impl-Book-K-D-resolve-returns-in-Resolved-clause-others :
+    ⦃reads : collections-btree_map-BTreeMap-read-Hidden {𝓁}⦄
+    ⦃keeps : collections-btree_map-BTreeMap-kept_invariants-Hidden {𝓁}⦄
+    → needs.impl-Book-K-D-resolve-returns-in-Resolved-clause-others-goal
+impl-Book-K-D-resolve-returns-in-Resolved-clause-others g it other differs =
+    let found = lent_elsewhere g.K-Ord.total it.args.key.now it.args.self.old.map it.borrow-get_mut.new it.get_mut.result it.get_mut.ensures.value other differs in
+    grind only (it.end-self, found)
+
+pub impl-Book-K-D-resolve-returns-in-Active-clause-others :
+    ⦃reads : collections-btree_map-BTreeMap-read-Hidden {𝓁}⦄
+    ⦃keeps : collections-btree_map-BTreeMap-kept_invariants-Hidden {𝓁}⦄
+    → needs.impl-Book-K-D-resolve-returns-in-Active-clause-others-goal
+impl-Book-K-D-resolve-returns-in-Active-clause-others g it other differs =
+    let found = lent_elsewhere g.K-Ord.total it.args.key.now it.args.self.old.map it.borrow-get_mut.new it.get_mut.result it.get_mut.ensures.value other differs in
+    grind only (it.end-self, found)
+
+pub impl-Book-K-D-refresh-returns-then-eq-clause-closed :
+    ⦃reads : collections-btree_map-BTreeMap-read-Hidden {𝓁}⦄
+    ⦃keeps : collections-btree_map-BTreeMap-kept_invariants-Hidden {𝓁}⦄
+    → needs.impl-Book-K-D-refresh-returns-then-eq-clause-closed-goal
+impl-Book-K-D-refresh-returns-then-eq-clause-closed g it _ =
+    let lent = subst (Lends g.K-Ord.cmp it.args.self.old.map it.borrow-get_mut.new (g.K-Ord.cmp it.args.key.now)) it.in-Some.is it.get_mut.ensures.value in
+    let same = lent_unchanged g.K-Ord.total it.args.key.now it.args.self.old.map it.borrow-get_mut.new it.in-Some.field-0 lent it.end-incident in
+    (refl, grind only (it.end-self, same))
+
+pub impl-Book-K-D-resolve-returns-in-Resolved-clause-ignores :
+    ⦃reads : collections-btree_map-BTreeMap-read-Hidden {𝓁}⦄
+    ⦃keeps : collections-btree_map-BTreeMap-kept_invariants-Hidden {𝓁}⦄
+    → needs.impl-Book-K-D-resolve-returns-in-Resolved-clause-ignores-goal
+impl-Book-K-D-resolve-returns-in-Resolved-clause-ignores g it _ =
+    let lent = subst (Lends g.K-Ord.cmp it.args.self.old.map it.borrow-get_mut.new (g.K-Ord.cmp it.args.key.now)) it.in-Some.is it.get_mut.ensures.value in
+    let same = lent_unchanged g.K-Ord.total it.args.key.now it.args.self.old.map it.borrow-get_mut.new it.in-Some.field-0 lent it.end-incident in
+    (refl, grind only (it.end-self, same))
+
+pub impl-Book-K-D-resolve-returns-in-Resolved-clause-closes :
+    ⦃reads : collections-btree_map-BTreeMap-read-Hidden {𝓁}⦄
+    ⦃keeps : collections-btree_map-BTreeMap-kept_invariants-Hidden {𝓁}⦄
+    → needs.impl-Book-K-D-resolve-returns-in-Resolved-clause-closes-goal
+impl-Book-K-D-resolve-returns-in-Resolved-clause-closes g it =
+    let lent = subst (Lends g.K-Ord.cmp it.args.self.old.map it.borrow-get_mut.new (g.K-Ord.cmp it.args.key.now)) it.in-Some.is it.get_mut.ensures.value in
+    let found = lent_here g.K-Ord.total it.args.key.now it.args.self.old.map it.borrow-get_mut.new it.in-Some.field-0 lent in
+    grind (it.end-self, found, it.end-incident, it.in-Resolved.is)
+
+pub impl-Book-K-D-resolve-returns-in-Active-clause-closes :
+    ⦃reads : collections-btree_map-BTreeMap-read-Hidden {𝓁}⦄
+    ⦃keeps : collections-btree_map-BTreeMap-kept_invariants-Hidden {𝓁}⦄
+    → needs.impl-Book-K-D-resolve-returns-in-Active-clause-closes-goal
+impl-Book-K-D-resolve-returns-in-Active-clause-closes g it =
+    let lent = subst (Lends g.K-Ord.cmp it.args.self.old.map it.borrow-get_mut.new (g.K-Ord.cmp it.args.key.now)) it.in-Some.is it.get_mut.ensures.value in
+    let found = lent_here g.K-Ord.total it.args.key.now it.args.self.old.map it.borrow-get_mut.new it.in-Some.field-0 lent in
+    grind (it.end-self, found, it.end-incident, it.in-Active.is)
+
+pub impl-Book-K-D-resolve-returns-clause-others :
+    ⦃reads : collections-btree_map-BTreeMap-read-Hidden {𝓁}⦄
+    ⦃keeps : collections-btree_map-BTreeMap-kept_invariants-Hidden {𝓁}⦄
+    → needs.impl-Book-K-D-resolve-returns-clause-others-goal
+impl-Book-K-D-resolve-returns-clause-others g it other differs =
+    let first = lent_elsewhere g.K-Ord.total it.args.key.now it.args.self.old.map it.borrow-get_mut.new it.get_mut.result it.get_mut.ensures.value other differs in
+    let second = elsewhere g.K-Ord.total it.args.key.now none none it.borrow-get_mut.new it.borrow-remove.new (λ _. refl)
+      it.remove.ensures.removes.1 other differs in
+    grind only (it.end-self, first, second)
+
+pub impl-Book-K-D-activate-returns-clause-opens :
+    ⦃reads : collections-btree_map-BTreeMap-read-Hidden {𝓁}⦄
+    ⦃keeps : collections-btree_map-BTreeMap-kept_invariants-Hidden {𝓁}⦄
+    → needs.impl-Book-K-D-activate-returns-clause-opens-goal
+impl-Book-K-D-activate-returns-clause-opens g it =
+    elim it.after-match-get_mut.branch [
+      | inl way ↦
+          let lent = subst (Lends g.K-Ord.cmp it.args.self.old.map it.borrow-get_mut.new (g.K-Ord.cmp it.args.key.now)) way.in-Some.is it.get_mut.ensures.value in
+          let found = lent_here g.K-Ord.total it.args.key.now it.args.self.old.map it.borrow-get_mut.new way.in-Some.field-0 lent in
+          elim way.if-eq.branch [
+            | inl was ↦ grind (it.end-self, found, lent.0, was.end-incident, was.if-eq.is, way.eq.ensures.value)
+            | inr was ↦ grind (it.end-self, found, lent.0, was.end-incident)
+          ]
+      | inr way ↦
+          let lent = subst (Lends g.K-Ord.cmp it.args.self.old.map it.borrow-get_mut.new (g.K-Ord.cmp it.args.key.now)) way.in-None.is
+            it.get_mut.ensures.value in
+          grind (it.end-self, lent)
+    ]
+
+pub impl-Book-K-D-attach-returns-clause-opens :
+    ⦃reads : collections-btree_map-BTreeMap-read-Hidden {𝓁}⦄
+    ⦃keeps : collections-btree_map-BTreeMap-kept_invariants-Hidden {𝓁}⦄
+    → needs.impl-Book-K-D-attach-returns-clause-opens-goal
+impl-Book-K-D-attach-returns-clause-opens g it =
+    elim it.after-match-get_mut.branch [
+      | inl way ↦
+          let lent = subst (Lends g.K-Ord.cmp it.args.self.old.map it.borrow-get_mut.new (g.K-Ord.cmp it.args.key.now)) way.in-Some.is it.get_mut.ensures.value in
+          let found = lent_here g.K-Ord.total it.args.key.now it.args.self.old.map it.borrow-get_mut.new way.in-Some.field-0 lent in
+          grind (it.end-self, found, lent.0, way.end-incident)
+      | inr way ↦
+          let lent = subst (Lends g.K-Ord.cmp it.args.self.old.map it.borrow-get_mut.new (g.K-Ord.cmp it.args.key.now)) way.in-None.is
+            it.get_mut.ensures.value in
+          grind (it.end-self, lent)
+    ]
+
+pub impl-Book-K-D-attach-returns-clause-lists :
+    ⦃reads : collections-btree_map-BTreeMap-read-Hidden {𝓁}⦄
+    ⦃keeps : collections-btree_map-BTreeMap-kept_invariants-Hidden {𝓁}⦄
+    → needs.impl-Book-K-D-attach-returns-clause-lists-goal
+impl-Book-K-D-attach-returns-clause-lists g it =
+    elim it.after-match-get_mut.branch [
+      | inl way ↦
+          let lent = subst (Lends g.K-Ord.cmp it.args.self.old.map it.borrow-get_mut.new (g.K-Ord.cmp it.args.key.now)) way.in-Some.is it.get_mut.ensures.value in
+          let found = lent_here g.K-Ord.total it.args.key.now it.args.self.old.map it.borrow-get_mut.new way.in-Some.field-0 lent in
+          grind (it.end-self, found, lent.0, way.end-incident)
+      | inr way ↦
+          let lent = subst (Lends g.K-Ord.cmp it.args.self.old.map it.borrow-get_mut.new (g.K-Ord.cmp it.args.key.now)) way.in-None.is
+            it.get_mut.ensures.value in
+          grind (it.end-self, lent)
+    ]
+
+pub impl-Book-K-D-refresh-returns-clause-open :
+    ⦃reads : collections-btree_map-BTreeMap-read-Hidden {𝓁}⦄
+    ⦃keeps : collections-btree_map-BTreeMap-kept_invariants-Hidden {𝓁}⦄
+    → needs.impl-Book-K-D-refresh-returns-clause-open-goal
+impl-Book-K-D-refresh-returns-clause-open g it is_open =
+    elim it.match-get_mut.branch [
+      | inl way ↦
+          let lent = subst (Lends g.K-Ord.cmp it.args.self.old.map it.borrow-get_mut.new (g.K-Ord.cmp it.args.key.now)) way.in-Some.is it.get_mut.ensures.value in
+          let found = lent_here g.K-Ord.total it.args.key.now it.args.self.old.map it.borrow-get_mut.new way.in-Some.field-0 lent in
+          grind (it.end-self, found, lent.0, way.end-incident, way.value-is)
+      | inr way ↦
+          let lent = subst (Lends g.K-Ord.cmp it.args.self.old.map it.borrow-get_mut.new (g.K-Ord.cmp it.args.key.now)) way.in-None.is
+            it.get_mut.ensures.value in
+          absurd (grind (is_open, lent.0))
+    ]
+
+-- ---- The root of an incident
+
+pub is_root-returns-clause-root : needs.is_root-returns-clause-root-goal
+is_root-returns-clause-root it _ i is =
+    it.loop-i.invariant i (grind only (at_bound it.args.under.now i is, it.len.ensures.value, it.loop-i-test.is)) is
+
+pub root_of-returns : needs.root_of-returns-goal
+root_of-returns it =
+    inr (refl, λ i both.
+      let first = at_bound it.args.under.now i both.0 in
+      let second = at_bound it.args.roots.now i both.1 in
+      it.loop-i.invariant i
+        (elim it.not-then-i-len.branch [
+          | inl way ↦ grind only (first, it.len.ensures.value, way.if-i-len.is)
+          | inr way ↦ grind only (second, way.len-then-i-len.ensures.value, way.if-i-len-then-i-len.is)
+        ])
+        both)

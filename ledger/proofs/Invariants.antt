@@ -1,0 +1,21 @@
+from RattleGenerated.Prelude use ThisTarget
+mod invariants ⦃this_target : ThisTarget⦄ where
+from Prim.Native.Nat use ℕ, ◌-◌, ◌<◌
+from Rattle.ledger.crate.given use is_root-given, root_of-given
+from Rattle.ledger.specs use Candidate
+from native.List use get_elem?, length
+from std.Bool use true
+from std.Option use some
+from std.Path use ◌≡◌
+
+abbrev pub is_root {𝓁} : is_root-given {𝓁, _}
+is_root = record {
+  loop-i = λ now. (j : ℕ) → j < now.i → get_elem? now.under.now j ≡ some true → ⊥;
+  loop-i-measure = λ now. length now.under - now.i;
+}
+
+abbrev pub root_of {𝓁} : root_of-given {𝓁, _}
+root_of = record {
+  loop-i = λ now. (j : ℕ) → j < now.i → Candidate now.under.now now.roots.now j → ⊥;
+  loop-i-measure = λ now. length now.under - now.i;
+}

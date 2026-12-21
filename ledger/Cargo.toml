@@ -1,0 +1,9 @@
+# For the development loop only. Rattle compiles src/lib.rt itself, and BUILD.bazel is what proves it.
+[package]
+name = "ledger"
+version = "0.2.0"
+edition = "2024"
+license = "Apache-2.0"
+
+[lib]
+path = "cargo.rs"

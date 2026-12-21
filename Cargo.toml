@@ -2,10 +2,13 @@
 # Release builds are made with Rattle; see README.md.
 [package]
 name = "gatus-relay"
-version = "0.1.0"
+version = "0.2.0"
 edition = "2024"
 license = "Apache-2.0"
 
 [[bin]]
 name = "gatus-relay"
 path = "src/main.rs"
+
+[dependencies]
+ledger = { path = "ledger" }

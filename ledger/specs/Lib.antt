@@ -1,0 +1,51 @@
+from Rattle.core.specs.Traits.Cmp use Ordering, is_eq
+pub from Rattle.std.specs.Collections.BTree use seen
+from Rattle.std.specs.Collections.BTree use lookup
+from Rattle.ledger.types use Incident, Phase, Pending, Active, Resolved
+from std.Bool use Bool, false, true
+from std.List use List
+from std.Option use Option, none, some
+from std.Path use ◌≡◌
+from Prim.Native.Nat use ℕ
+from native.List use get_elem?
+from std.Logic use ◌⊎◌
+
+abbrev pub open_phase : Phase → Bool
+open_phase Resolved = false
+open_phase _ = true
+
+mod _ {K D : Type 0} (cmp : K → K → Ordering) where
+  abbrev pub at : K → List (K × Incident D) → Option (Incident D)
+  at key book = lookup (cmp key) book
+
+  abbrev pub KeepsOthers : K → (old new : List (K × Incident D)) → Type 0
+  KeepsOthers key old new = (other : K) → is_eq (cmp other key) ≡ false → at other new ≡ at other old
+
+abbrev pub is_open : {D : Type 0} → Option (Incident D) → Bool
+is_open none = false
+is_open (some incident) = open_phase incident.phase
+
+-- A repeated alert keeps the incident, its messages and its dates.
+abbrev pub SameIncident : {D : Type 0} → (old new : Incident D) → Type 0
+SameIncident old new =
+    (new.phase ≡ old.phase) × (new.opened_at ≡ old.opened_at) × (new.msg ≡ old.msg) × (new.own_msg ≡ old.own_msg)
+
+abbrev pub Refreshes : {D : Type 0} → Option D → (old new : Option (Incident D)) → Type 0
+Refreshes given (some old) (some new) = (given ≡ none) × SameIncident old new
+Refreshes _ _ _ = ⊥
+
+abbrev pub Candidate : (under roots : List Bool) → ℕ → Type 0
+Candidate under roots i = (get_elem? under i ≡ some true) × (get_elem? roots i ≡ some true)
+
+abbrev pub IsRootOf : (under roots : List Bool) → (me result : ℕ) → Type 0
+IsRootOf under roots me result =
+    Candidate under roots result ⊎ ((result ≡ me) × ((i : ℕ) → Candidate under roots i → ⊥))
+
+-- The message that lists an incident, and the one that it owns as a root.
+abbrev pub messages : {D : Type 0} → Option (Incident D) → Option (ℕ × ℕ)
+messages none = none
+messages (some incident) = some (incident.msg, incident.own_msg)
+
+abbrev pub relisted : {D : Type 0} → (msg own_msg : ℕ) → Option (Incident D) → Option (ℕ × ℕ)
+relisted _ _ none = none
+relisted msg own_msg (some _) = some (msg, own_msg)

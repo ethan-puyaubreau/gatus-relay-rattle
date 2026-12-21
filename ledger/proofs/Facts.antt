@@ -1,0 +1,64 @@
+-- What a look-up finds after one change of a sorted map.
+mod Facts where
+from Rattle.core.specs.Lemmas.Traits.Cmp use by_ordering
+from Rattle.core.specs.Traits.Cmp use Equal, Greater, IsTotalOrder, Less, Ordering, is_eq, reversed
+from Rattle.std.specs.Collections.BTree use Alters, Lends, altered, keyed, lookup
+from Rattle.std.specs.Lemmas.Ordered use lookup-altered
+from RattleOwnership.References use MutValue
+from std.Bool use false, true
+from std.List use List, [], ◌∷◌
+from std.Option use Option, none, some
+from std.Path use ap, refl, sym, ◌∙◌, ◌≡◌
+
+mod _ {K V : Type 0} {cmp : K → K → Ordering} (order : IsTotalOrder cmp) (key : K) where
+  same_key : is_eq (cmp key key) ≡ true
+  same_key =
+      by_ordering (cmp key key)
+        (λ is. grind only (is, order.antisymm key key))
+        (λ is. grind only is)
+        (λ is. grind only (is, order.antisymm key key))
+
+  -- A write of what is there already.
+  pub same_value : (value : V) (list : List (K × V))
+      → lookup (cmp key) list ≡ some value
+      → altered (cmp key) none (some value) list ≡ list
+  same_value _ [] found = absurd (grind only found)
+  same_value value (first ∷ rest) found =
+      by_ordering (cmp key first.0)
+        (λ is. grind only (is, found))
+        (λ is. grind only (is, found))
+        (λ is. grind only (is, found, same_value value rest))
+
+  mod _ (added : Option (K × V)) (value : Option V) (old new : List (K × V))
+      (fills : lookup (cmp key) old ≡ none → added ≡ keyed key value)
+      (alters : Alters cmp old new (cmp key) added value) where
+    pub here : lookup (cmp key) new ≡ value
+    here = grind only (alters.1, same_key,
+      lookup-altered order key added value key old (alters.0).0.ascends fills)
+
+    pub elsewhere : (other : K) → is_eq (cmp other key) ≡ false → lookup (cmp other) new ≡ lookup (cmp other) old
+    elsewhere other differs = grind only (alters.1, differs,
+      lookup-altered order key added value other old (alters.0).0.ascends fills)
+
+  mod _ (old new : List (K × V)) where
+    pub lent_elsewhere : (lent : Option (MutValue V))
+        → Lends cmp old new (cmp key) lent
+        → (other : K) → is_eq (cmp other key) ≡ false → lookup (cmp other) new ≡ lookup (cmp other) old
+    lent_elsewhere none lends _ _ = ap (lookup _) lends.1
+    lent_elsewhere (some value) lends other differs =
+        elsewhere none (some value.new) old new
+          (λ missing. absurd (grind only (missing, lends.0))) lends.1 other differs
+
+    pub lent_here : (value : MutValue V)
+        → Lends cmp old new (cmp key) (some value)
+        → lookup (cmp key) new ≡ some value.new
+    lent_here value lends =
+        here none (some value.new) old new
+          (λ missing. absurd (grind only (missing, lends.0))) lends.1
+
+    pub lent_unchanged : (value : MutValue V)
+        → Lends cmp old new (cmp key) (some value)
+        → value.new ≡ value.old
+        → new ≡ old
+    lent_unchanged value lends same =
+        (lends.1).1 ∙ ap (λ it. altered (cmp key) none (some it) old) same ∙ same_value value.old old lends.0

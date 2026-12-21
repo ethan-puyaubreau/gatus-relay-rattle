@@ -1,0 +1,205 @@
+//! The register of open incidents: the part of the relay that is proved.
+//!
+//! Its map is private, so the rest of the relay can only change it through the functions below, and each
+//! of them says exactly what it does to the key that it is given and that it leaves every other key alone.
+
+ghost { from Rattle.std.specs.Collections.BTree use lookup };
+ghost { from Rattle.ledger.specs use is_open };
+ghost { from native.List use get_elem? };
+
+use std::collections::BTreeMap;
+use std::collections::btree_map::Values;
+
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum Phase {
+    /// Down for less than `hold`, so not announced yet.
+    Pending,
+    Active,
+    Resolved,
+}
+
+#[derive(Drop, Clone, PartialEq, Debug)]
+pub struct Incident<D> {
+    pub detail: D,
+    pub phase: Phase,
+    pub opened_at: u64,
+    pub resolved_at: u64,
+    /// The message that lists this incident (0 = none yet).
+    pub msg: u64,
+    /// The message created when this incident was a root (0 = none).
+    pub own_msg: u64,
+}
+
+#[derive(Drop, PartialEq, Debug)]
+#[keyed_by(Ord)]
+pub struct Book<K: Ord, D> {
+    map: BTreeMap<K, Incident<D>>,
+}
+
+impl<K: Ord + Drop, D: Drop> Book<K, D> {
+    pub fn new() -> Book<K, D>
+        ensures { result.map ≡ [] }
+    {
+        Book { map: BTreeMap::new() }
+    }
+
+    pub fn get(&self, key: &K) -> Option<&Incident<D>>
+        ensures { specs.seen result ≡ specs.at K-Ord.cmp key.now self.now.map }
+    {
+        self.map.get(key)
+    }
+
+    /// A first alert: whatever was known of `key`, it is now open.
+    pub fn open(&mut self, key: K, detail: D, now: u64)
+        ensures opens { specs.is_open (specs.at K-Ord.cmp key self.new.map) ≡ true }
+        ensures others { specs.KeepsOthers K-Ord.cmp key self.old.map self.new.map }
+    {
+        let incident = Incident {
+            detail,
+            phase: Phase::Pending,
+            opened_at: now,
+            resolved_at: 0,
+            msg: 0,
+            own_msg: 0,
+        };
+        self.map.insert(key, incident);
+    }
+
+    /// Puts back an incident that was read from the state file.
+    pub fn restore(&mut self, key: K, incident: Incident<D>)
+        ensures holds { specs.at K-Ord.cmp key self.new.map ≡ Some incident }
+        ensures others { specs.KeepsOthers K-Ord.cmp key self.old.map self.new.map }
+    {
+        self.map.insert(key, incident);
+    }
+
+    pub fn values(&self) -> Values<'_, K, Incident<D>> {
+        self.map.values()
+    }
+
+    pub fn is_empty(&self) -> bool {
+        self.map.is_empty()
+    }
+
+    pub fn len(&self) -> usize {
+        self.map.len()
+    }
+
+    /// The endpoint flaps, so its flapping message takes over from its incident.
+    pub fn hand_over(&mut self, key: &K)
+        ensures closes { is_open (specs.at K-Ord.cmp key.now self.new.map) ≡ false }
+        ensures others { specs.KeepsOthers K-Ord.cmp key.now self.old.map self.new.map }
+    {
+        self.map.remove(key);
+    }
+
+    /// A repeated alert only refreshes the details. Gives the details back if `key` isn't open.
+    pub fn refresh(&mut self, key: &K, detail: D) -> Option<D>
+        ensures open { is_open (specs.at K-Ord.cmp key.now self.old.map) ≡ true → specs.Refreshes result (specs.at K-Ord.cmp key.now self.old.map) (specs.at K-Ord.cmp key.now self.new.map) }
+        ensures closed { is_open (specs.at K-Ord.cmp key.now self.old.map) ≡ false → (result ≡ Some detail) × (self.new.map ≡ self.old.map) }
+        ensures others { specs.KeepsOthers K-Ord.cmp key.now self.old.map self.new.map }
+    {
+        match self.map.get_mut(key) {
+            Some(incident) => {
+                if incident.phase == Phase::Resolved {
+                    return Some(detail);
+                }
+                incident.detail = detail;
+                None
+            }
+            None => Some(detail),
+        }
+    }
+
+    /// The end of `hold`.
+    pub fn activate(&mut self, key: &K)
+        ensures opens { is_open (specs.at K-Ord.cmp key.now self.new.map) ≡ is_open (specs.at K-Ord.cmp key.now self.old.map) }
+        ensures others { specs.KeepsOthers K-Ord.cmp key.now self.old.map self.new.map }
+    {
+        if let Some(incident) = self.map.get_mut(key) {
+            if incident.phase == Phase::Pending {
+                incident.phase = Phase::Active;
+            }
+        }
+    }
+
+    /// Lists `key` under a message. `own_msg` is 0 unless it is a root.
+    pub fn attach(&mut self, key: &K, msg: u64, own_msg: u64)
+        ensures lists { specs.messages (specs.at K-Ord.cmp key.now self.new.map) ≡ specs.relisted msg own_msg (specs.at K-Ord.cmp key.now self.old.map) }
+        ensures opens { is_open (specs.at K-Ord.cmp key.now self.new.map) ≡ is_open (specs.at K-Ord.cmp key.now self.old.map) }
+        ensures others { specs.KeepsOthers K-Ord.cmp key.now self.old.map self.new.map }
+    {
+        if let Some(incident) = self.map.get_mut(key) {
+            incident.msg = msg;
+            incident.own_msg = own_msg;
+        }
+    }
+
+    /// The endpoint recovered. One that was never announced is forgotten, and is given back.
+    pub fn resolve(&mut self, key: &K, now: u64) -> Option<Incident<D>>
+        ensures closes { is_open (specs.at K-Ord.cmp key.now self.new.map) ≡ false }
+        ensures ignores { is_open (specs.at K-Ord.cmp key.now self.old.map) ≡ false → (result ≡ None) × (self.new.map ≡ self.old.map) }
+        ensures others { specs.KeepsOthers K-Ord.cmp key.now self.old.map self.new.map }
+    {
+        match self.map.get_mut(key) {
+            Some(incident) => match incident.phase {
+                Phase::Resolved => return None,
+                Phase::Active => {
+                    incident.phase = Phase::Resolved;
+                    incident.resolved_at = now;
+                    return None;
+                }
+                Phase::Pending => {}
+            },
+            None => return None,
+        }
+        self.map.remove(key)
+    }
+
+    /// Forgets `key` once it has recovered. An open incident stays.
+    pub fn close(&mut self, key: &K)
+        ensures opens { is_open (specs.at K-Ord.cmp key.now self.new.map) ≡ is_open (specs.at K-Ord.cmp key.now self.old.map) }
+        ensures others { specs.KeepsOthers K-Ord.cmp key.now self.old.map self.new.map }
+    {
+        match self.map.get(key) {
+            Some(incident) => {
+                if incident.phase != Phase::Resolved {
+                    return;
+                }
+            }
+            None => return,
+        }
+        self.map.remove(key);
+    }
+}
+
+/// Whether an incident has no open ancestor. `under[i]` says whether the open incident `i` is one.
+#[total]
+pub fn is_root(under: &[bool]) -> bool
+    ensures root { result ≡ true → (i : ℕ) → get_elem? under.now i ≡ Some true → ⊥ }
+    ensures child { result ≡ false → (i : ℕ) × (get_elem? under.now i ≡ Some true) }
+{
+    let mut i = 0;
+    while i < under.len() {
+        if under[i] {
+            return false;
+        }
+        i += 1;
+    }
+    true
+}
+
+/// The root that incident `me` is listed under: the first that is one of its ancestors, or else itself.
+#[total]
+pub fn root_of(under: &[bool], roots: &[bool], me: usize) -> usize
+    ensures { specs.IsRootOf under.now roots.now me result }
+{
+    let mut i = 0;
+    while i < under.len() && i < roots.len() {
+        if under[i] && roots[i] {
+            return i;
+        }
+        i += 1;
+    }
+    me
+}

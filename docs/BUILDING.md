@@ -1,0 +1,23 @@
+# Building the release binary with Rattle
+
+Rattle has no prebuilt compiler: you bootstrap it from source (about 4 to 6 hours on 12 cores, 32 GiB of
+memory, x86-64 Linux; WSL2 works). See the
+[Rattle README](https://github.com/anthropics/rattle/blob/main/rattle/README.md#building-from-source).
+
+```sh
+git clone https://github.com/anthropics/rattle && cd rattle/rattle
+(cd ../antt && rustup target add x86_64-unknown-linux-musl)
+./bootstrap.sh            # produces build/rattle
+```
+
+Tip: run it in a systemd scope with a memory cap (`systemd-run --user -p MemoryMax=29G ...`) so that other
+services on the machine survive an out-of-memory event.
+
+Then, from this repository:
+
+```sh
+scripts/build-rattle.sh /path/to/rattle/rattle     # writes dist/gatus-relay-linux-x86_64 (+ .sha256)
+RELAY_BIN=dist/gatus-relay-linux-x86_64 python3 tests/e2e.py   # same scenarios, on the Rattle binary
+```
+
+Publish `dist/*` as the assets of a GitHub release; the `image` workflow wraps the binary in a `scratch` image.
